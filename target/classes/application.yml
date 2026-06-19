@@ -1,0 +1,81 @@
+spring:
+  application:
+    name: personal-stock-analyser
+
+  # ── H2 file-backed DB (local dev, default profile) ────────────────────────
+  datasource:
+    url: jdbc:h2:file:./data/stockdb;AUTO_SERVER=TRUE
+    driver-class-name: org.h2.Driver
+    username: sa
+    password: ""
+
+  h2:
+    console:
+      enabled: true
+      path: /h2-console
+
+  jpa:
+    database-platform: org.hibernate.dialect.H2Dialect
+    hibernate:
+      ddl-auto: update
+    show-sql: false
+    open-in-view: false
+
+server:
+  port: 8080
+
+# ── Anthropic ─────────────────────────────────────────────────────────────────
+anthropic:
+  api-key: ${ANTHROPIC_API_KEY:}     # Set via env var or override here
+  model: claude-sonnet-4-6           # Use claude-haiku-4-5-20251001 for cheaper/faster calls
+
+# ── Yahoo Finance ─────────────────────────────────────────────────────────────
+yahoo:
+  # Each outgoing Yahoo request waits a random gap in [min, max] ms since the
+  # previous one (all threads serialized). Jitter + spacing avoids 429s when
+  # parallel Run-All analyses fire. Not a real-time app — a few seconds is fine.
+  # Raise these if you still see rate-limit errors.
+  min-request-interval-ms: ${YAHOO_MIN_REQUEST_INTERVAL_MS:1000}
+  max-request-interval-ms: ${YAHOO_MAX_REQUEST_INTERVAL_MS:3000}
+  # On a 429, back off exponentially (5s → 10s → 20s … capped at 60s) and retry
+  # this many times before giving up. Patience beats failing for a transient limit.
+  max-fetch-retries: ${YAHOO_MAX_FETCH_RETRIES:8}
+
+# ── FinBERT Sentiment Service ─────────────────────────────────────────────────
+finbert:
+  service:
+    # For Docker: http://finbert-service:5001
+    # For local dev without Docker: http://localhost:5001
+    # To disable (use keyword fallback): set enabled: false
+    url: ${FINBERT_SERVICE_URL:http://localhost:5001}
+    enabled: ${FINBERT_SERVICE_ENABLED:false}   # false by default for local dev; true in Docker
+
+# ── Logging ───────────────────────────────────────────────────────────────────
+logging:
+  level:
+    com.stockanalyser: INFO
+    org.bsc.langgraph4j: WARN
+    root: WARN
+
+---
+# ── Production profile (AWS) ─────────────────────────────────────────────────
+# Activate with: -Dspring.profiles.active=prod  OR  SPRING_PROFILES_ACTIVE=prod
+spring:
+  config:
+    activate:
+      on-profile: prod
+
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:stockdb}
+    username: ${DB_USER:postgres}
+    password: ${DB_PASS:}
+    driver-class-name: org.postgresql.Driver
+
+  jpa:
+    database-platform: org.hibernate.dialect.PostgreSQLDialect
+    hibernate:
+      ddl-auto: update
+
+  h2:
+    console:
+      enabled: false

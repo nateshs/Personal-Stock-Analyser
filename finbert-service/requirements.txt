@@ -1,0 +1,5 @@
+fastapi==0.115.0
+uvicorn[standard]==0.30.6
+transformers==4.44.2
+torch==2.4.1          # CPU-only; use torch==2.4.1+cu121 for CUDA
+pydantic==2.8.2

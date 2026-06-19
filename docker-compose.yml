@@ -1,0 +1,66 @@
+version: '3.9'
+
+services:
+
+  # ── PostgreSQL ──────────────────────────────────────────────────────────────
+  postgres:
+    image: postgres:16-alpine
+    container_name: stockdb
+    environment:
+      POSTGRES_DB: stockdb
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${DB_PASS:-stockpass123}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ── FinBERT Sentiment Microservice (Python / HuggingFace) ───────────────────
+  finbert-service:
+    build: ./finbert-service
+    container_name: finbert
+    ports:
+      - "5001:5001"
+    environment:
+      PORT: 5001
+    # First startup downloads ~438 MB model weights; subsequent starts are instant
+    # because the image bakes the weights in at build time (see finbert-service/Dockerfile)
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5001/health')"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 60s   # allow extra time on first cold start
+    restart: unless-stopped
+
+  # ── Spring Boot Application ─────────────────────────────────────────────────
+  app:
+    build: .
+    container_name: stock-analyser
+    depends_on:
+      postgres:
+        condition: service_healthy
+      finbert-service:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: stockdb
+      DB_USER: postgres
+      DB_PASS: ${DB_PASS:-stockpass123}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
+      # FinBERT service URL — matches the service name above
+      FINBERT_SERVICE_URL: http://finbert-service:5001
+      FINBERT_SERVICE_ENABLED: "true"
+    ports:
+      - "8080:8080"
+    restart: unless-stopped
+
+volumes:
+  pgdata:
